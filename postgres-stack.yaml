@@ -1,0 +1,68 @@
+# 1. EL SECRETO (Tus credenciales seguras)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pg-credenciales
+stringData:
+  POSTGRES_USER: admin_template
+  POSTGRES_PASSWORD: password_seguro_123
+  POSTGRES_DB: microservices_db
+---
+# 2. EL DISCO DURO INMORTAL (PVC)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pg-datos-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+# 3. EL CONTROLADOR Y EL POD (El motor PostgreSQL)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: base-de-datos
+  template:
+    metadata:
+      labels:
+        app: base-de-datos
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        # Inyectando los Secretos como Variables de Entorno
+        envFrom:
+        - secretRef:
+            name: pg-credenciales
+        ports:
+        - containerPort: 5432
+        # Conectando el "USB" al contenedor
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: disco-postgres
+      # Definiendo el disco basado en el PVC
+      volumes:
+      - name: disco-postgres
+        persistentVolumeClaim:
+          claimName: pg-datos-pvc
+---
+# 4. LA RED PRIVADA (Service ClusterIP)
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+spec:
+  type: ClusterIP
+  selector:
+    app: base-de-datos
+  ports:
+  - port: 5432
+    targetPort: 5432

@@ -1,0 +1,47 @@
+# 1. EL CONTROLADOR (Tu API escalada a 2 réplicas)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: logica-flask
+  template:
+    metadata:
+      labels:
+        app: logica-flask
+    spec:
+      containers:
+      - name: flask-gunicorn
+        # Usamos Python puro simulando tu API
+        image: python:3.9-alpine
+        command: ["sh", "-c", "echo 'API Backend conectada al host: $DB_HOST' > index.html && python -m http.server 5000"]
+        
+        # Inyectamos LAS MISMAS contraseñas de la BD
+        envFrom:
+        - secretRef:
+            name: pg-credenciales
+            
+        # Le decimos a Python cómo se llama el Service de la BD
+        env:
+        - name: DB_HOST
+          value: "postgres-service"
+          
+        ports:
+        - containerPort: 5000
+
+---
+# 2. LA RED PRIVADA DE LA API (Service ClusterIP)
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+spec:
+  type: ClusterIP
+  selector:
+    app: logica-flask
+  ports:
+  - port: 5000
+    targetPort: 5000
