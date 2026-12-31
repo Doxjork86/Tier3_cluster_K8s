@@ -1,41 +1,45 @@
-# ☸️ Migración Cloud Native: Arquitectura de Microservicios en Kubernetes
+# Arquitectura de 3 capas en Kubernetes
 
-![Kubernetes](https://img.shields.io/badge/Kubernetes-K3s-blue?logo=kubernetes)
-![OS](https://img.shields.io/badge/OS-Rocky%20Linux%208.10-green)
-![Architecture](https://img.shields.io/badge/Architecture-3--Tier-orange)
+Laboratorio para practicar Deployments, Services, ConfigMap, Secret y PVC, hecho sobre K3s en Rocky Linux.
 
-Este proyecto demuestra la migración completa de una arquitectura de microservicios empresariales (Frontend, Backend, Database) hacia un clúster de Kubernetes, aplicando principios de **Alta Disponibilidad (HA)**, **Self-Healing** y **Seguridad por Aislamiento**.
+```
+usuario -> Nginx (NodePort) -> backend-service (ClusterIP) -> API simulada
+                                                  PostgreSQL (ClusterIP + PVC)
+```
 
-El laboratorio fue diseñado y ejecutado sobre un entorno **Rocky Linux**, demostrando el dominio de los 4 pilares de Kubernetes: Pods, Controllers (Deployments), Networking (Services) y Storage (ConfigMaps/PVCs).
+**Alcance:** el foco es la infraestructura. La API está **simulada** con `python -m http.server`: responde un texto fijo y **no consulta la base de datos**. Una API real con Flask y Gunicorn conectada a PostgreSQL está en [enterprise-microservices-template](https://github.com/Doxjork86/enterprise-microservices-template).
 
-## 🏛️ Topología del Clúster (Diseño Bottom-Up)
+## Capas
 
-La infraestructura se despliega en 3 capas estrictamente separadas, garantizando que el tráfico fluya de manera segura a través del DNS interno de Kubernetes (`CoreDNS`).
+| Capa | Recursos | Réplicas |
+| --- | --- | --- |
+| Presentación | Nginx como proxy inverso, configurado con un ConfigMap, expuesto con NodePort | 1 |
+| Lógica | API simulada, con Service ClusterIP | 2 |
+| Datos | PostgreSQL 15, con Service ClusterIP, Secret y PVC | 1 |
 
-### 1. Capa de Datos (Búnker de PostgreSQL)
-* **Aislamiento:** Expuesta únicamente a la red interna mediante un Service `ClusterIP`.
-* **Persistencia:** Utiliza un `PersistentVolumeClaim` (PVC) para garantizar que los datos sobrevivan a la muerte de los Pods.
-* **Seguridad:** Las credenciales de la base de datos se inyectan en memoria RAM mediante el objeto `Secret`, evitando texto plano en los manifiestos.
+- El tráfico entre capas usa el DNS interno del clúster (nombres de Service).
+- Si un Pod muere, su Deployment crea otro.
+- El PVC conserva los datos de PostgreSQL aunque se recree el Pod.
 
-### 2. Capa de Lógica (API Python/Flask + Gunicorn)
-* **Alta Disponibilidad:** Gestionada por un `Deployment` con múltiples réplicas. Si un nodo o contenedor falla, el *Controller Manager* levanta un reemplazo en milisegundos.
-* **Conectividad:** Descubre dinámicamente a la base de datos mediante el nombre del servicio interno, eliminando la dependencia de IPs estáticas.
+## Cómo desplegarlo
 
-### 3. Capa de Presentación (Nginx Reverse Proxy)
-* **Punto de Entrada:** Único componente expuesto al mundo exterior a través de un Service `NodePort` (simulando un LoadBalancer).
-* **Configuración Dinámica:** El enrutamiento (`proxy_pass`) se inyecta en caliente dentro del contenedor Nginx utilizando un `ConfigMap`, desacoplando la configuración de la imagen Docker.
-
----
-
-## 🚀 Guía de Despliegue
-
-Para garantizar el correcto funcionamiento de las dependencias de red, la arquitectura debe levantarse utilizando una estrategia de "Abajo hacia Arriba" (*Bottom-Up*).
-
-### Prerrequisitos
-* Un clúster de Kubernetes funcional (ej. K3s, Minikube, EKS).
-* Cliente `kubectl` configurado y con acceso al clúster.
-
-### Paso 1: Levantar los Cimientos (Base de Datos)
-Despliega los Secretos, el Volumen Persistente (PVC) y el motor PostgreSQL.
 ```bash
 kubectl apply -f postgres-stack.yaml
+kubectl apply -f backend-stack.yaml
+kubectl apply -f frontend-stack.yaml
+kubectl get pods,svc
+```
+
+Para probarlo, buscar el puerto asignado a `frontend-service` y pedir la página:
+
+```bash
+kubectl get svc frontend-service
+curl http://IP_DEL_NODO:PUERTO
+```
+
+## Limitaciones y mejoras pendientes
+
+- La contraseña de `postgres-stack.yaml` es **de laboratorio y está en texto plano**. En un entorno real el Secret se crea fuera del repositorio.
+- Nginx y PostgreSQL tienen una sola réplica, así que no hay alta disponibilidad completa.
+- Faltan sondas (liveness y readiness) y límites de recursos.
+- Falta reemplazar la API simulada por la real.
