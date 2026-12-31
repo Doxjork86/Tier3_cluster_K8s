@@ -17,7 +17,7 @@ spec:
       - name: flask-gunicorn
         # Usamos Python puro simulando tu API
         image: python:3.9-alpine
-        command: ["sh", "-c", "echo 'API Backend conectada al host: $DB_HOST' > index.html && python -m http.server 5000"]
+        command: ["sh", "-c", "echo \"API simulada. DB_HOST=$DB_HOST\" > index.html && python -m http.server 5000"]
         
         # Inyectamos LAS MISMAS contraseñas de la BD
         envFrom:
